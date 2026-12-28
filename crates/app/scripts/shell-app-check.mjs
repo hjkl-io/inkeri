@@ -124,6 +124,43 @@ async function folders() {
   await page.locator(".dialog button", { hasText: "Delete folder" }).click();
   await page.waitForFunction(() => document.querySelector("#breadcrumb").innerText === "Tools");
   check("they move up", (await folder("Autumn").getAttribute("data-folder")) === "Autumn" && (await folder("Yard").count()) === 0);
+  // Dragging in the list: a page or a folder into a folder, or out of them.
+  const drop = async (from, to) => {
+    const [a, b] = [await from.boundingBox(), typeof to.boundingBox === "function" ? await to.boundingBox() : to];
+    await page.mouse.move(a.x + 40, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 44, a.y + a.height / 2 + 10, { steps: 2 });
+    await page.mouse.move(b.x + 40, b.y + b.height / 2, { steps: 4 });
+  };
+  const pageRow = (name) => page.locator("#pages-list .page-row", { hasText: name });
+  await drop(pageRow("Tools"), folder("Autumn"));
+  check("a dragged page shows by the pointer, and the folder under it is marked", (await page.locator(".tree-ghost").innerText()) === "Tools" && (await folder("Autumn").getAttribute("data-drop")) === "true");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tree-drag.png` });
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector("#breadcrumb").innerText === "Autumn / Tools");
+  check("let go there, the page is in that folder", (await pageRow("Tools").getAttribute("data-in")) === "Autumn" && (await page.locator(".tree-ghost, [data-drop]").count()) === 0);
+  await drop(folder("Spring"), folder("Autumn"));
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector('.folder-row[data-folder="Autumn/Spring"]'));
+  check("a folder goes into a folder the same way", true);
+  await drop(folder("Autumn"), folder("Spring"));
+  check("but not into itself", (await folder("Spring").getAttribute("data-drop")) === null);
+  await page.mouse.up();
+  // A full list has no room below its rows; the heading above it will do.
+  const room = page.locator("#collapse-pages");
+  await drop(pageRow("Tools"), room);
+  check("the list itself is marked for out of every folder", (await page.locator("#pages-list").getAttribute("data-drop")) === "true");
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector("#breadcrumb").innerText === "Tools");
+  await drop(folder("Spring"), room);
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector('.folder-row[data-folder="Spring"]'));
+  check("and that is where both go", (await pageRow("Tools").getAttribute("data-in")) === "");
+  await drop(pageRow("Tools"), folder("Autumn"));
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  check("Escape leaves it where it is, and opens nothing", (await pageRow("Tools").getAttribute("data-in")) === "" && (await folder("Autumn").getAttribute("aria-expanded")) === "true");
   for (const name of ["Autumn", "Spring"]) {
     await folderMenu(name, "Delete folder");
     await page.locator(".dialog button", { hasText: "Delete folder" }).click();
@@ -420,6 +457,10 @@ async function phone() {
   await page.waitForTimeout(150);
   at = await seen();
   // The system's own menu and handles are there, and the bar at the bottom.
+  check("while text is selected there, the arrows and boxes are not in the way of its handles", await page.evaluate(() => {
+    const arrow = document.querySelector(".odoc .odoc-fold, .odoc .odoc-box");
+    return document.querySelector(".odoc").classList.contains("has-range") && (!arrow || getComputedStyle(arrow).pointerEvents === "none");
+  }));
   check("a touch screen has no toolbar beside what is selected", at.bar === null && (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)), JSON.stringify(at));
   if (process.env.SCREENSHOT_PHONE) await page.locator(".toast").waitFor({ state: "detached" });
   if (process.env.SCREENSHOT_PHONE) await page.screenshot({ path: process.env.SCREENSHOT_PHONE });
@@ -494,9 +535,25 @@ try {
   await page.locator(".folder-row", { hasText: "Spring" }).click();
   await page.click("#new-page");
   await opened("Untitled");
+  // Its name is still to be written: the title says so and is where the
+  // caret is, with nothing in it to take away first.
+  const untitled = await page.evaluate(() => {
+    const title = document.querySelector('.odoc-meta-line[data-key="TITLE"] .odoc-meta-text');
+    return [title.textContent, getComputedStyle(title, "::before").content, title.contains(getSelection().anchorNode)];
+  });
+  check("a new page has an empty title that says Untitled, with the caret in it", JSON.stringify(untitled) === '["","\\"Untitled\\"",true]', JSON.stringify(untitled));
+  check("a new page goes into the selected folder", (await page.evaluate(() => document.querySelector("#breadcrumb").innerText)) === "Garden / Spring / Untitled");
+  await page.keyboard.type("Sowing");
+  await opened("Sowing");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("in rows");
   await page.click("#toggle-source");
-  check("a new page goes into the selected folder", (await sourceText()).startsWith("#+TITLE: Untitled\n#+FOLDER: Garden/Spring\n"), await sourceText());
+  check("the name is typed there, and Enter goes on to the text", (await sourceText()).startsWith("#+TITLE: Sowing\n#+FOLDER: Garden/Spring\n") && (await sourceText()).includes("\nin rows"), await sourceText());
   await page.click("#toggle-source");
+  await page.locator('.odoc-meta-line[data-key="TITLE"] .odoc-meta-text').click();
+  await page.keyboard.press("End");
+  for (let count = 0; count < 6; count += 1) await page.keyboard.press("Backspace");
+  await opened("Untitled");
 
   // Page menu
   await menu("Untitled", "Rename");
@@ -518,6 +575,21 @@ try {
   await page.keyboard.type("Shed");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelector("#breadcrumb").innerText === "Shed / Tools");
+
+  // What is folded in a page stays folded while one is elsewhere.
+  await page.locator("#pages-list .page-row", { hasText: "Seeds" }).click();
+  await opened("Seeds");
+  await page.locator(".odoc-h", { hasText: "Beans" }).locator(".odoc-fold").click();
+  await page.locator("#pages-list .page-row", { hasText: "Beds" }).click();
+  await opened("Beds");
+  check("another page is not folded by that", (await page.locator(".odoc-h.is-folded").count()) === 0);
+  await page.locator("#pages-list .page-row", { hasText: "Seeds" }).click();
+  await opened("Seeds");
+  await page.waitForTimeout(300);
+  check("a page opens folded as it was left", (await page.locator(".odoc-h.is-folded").allInnerTexts()).join().includes("Beans") && (await page.locator(".odoc-h.is-folded").count()) === 1,
+    JSON.stringify(await page.evaluate(() => [localStorage.getItem("inkeri.folds"), document.querySelectorAll(".odoc-h.is-folded").length])));
+  await page.locator(".odoc-h", { hasText: "Beans" }).locator(".odoc-fold").click();
+  check("and unfolded it is forgotten", (await page.evaluate(() => localStorage.getItem("inkeri.folds"))) === "{}");
 
   // Settings lines stay out of sight until asked for
   await page.locator("#pages-list .page-row", { hasText: "Seeds" }).click();

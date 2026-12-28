@@ -482,6 +482,41 @@ html[data-window-buttons] .app:is([data-sidebar="hidden"], [data-phone="true"]) 
   font-weight: 500;
 }
 
+/* Dragging a page or a folder into a folder; see `tree-drag.ts`. A finger
+   that rests on a row takes it along, and is not asking for a menu. */
+.tree-row {
+  -webkit-touch-callout: none;
+}
+
+.folder-row[data-drop="true"] {
+  background: var(--accent-soft, var(--hover));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--ink);
+}
+
+/* Out of every folder. */
+#pages-list[data-drop="true"] {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  border-radius: var(--r);
+}
+
+.tree-ghost {
+  position: fixed;
+  z-index: 120;
+  max-width: 240px;
+  padding: 4px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+  color: var(--ink);
+  font-size: var(--fs-ui);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 .folder-name,
 .page-title {
   flex: 1;

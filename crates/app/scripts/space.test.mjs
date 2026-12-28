@@ -63,6 +63,7 @@ async function device(options = {}) {
     journalSeed: seedOf,
     folders: () => state.folders,
     onFolders: (paths) => (state.folders = paths),
+    onFolds: (folds) => (state.folds = folds),
   });
   spaces.add(space);
   return {
@@ -313,7 +314,15 @@ test("a deleted page is deleted on the other device, even one that was away", as
   await a.pages.deletePage(await idOf(a, "Drop too"));
   const again = await device({ data: b.data, port: b.port });
   await again.space.reconcile();
-  await until(sameContents(a, again), "b to end with the same pages as a");
+  // Its service may not have heard of the deletion yet, and then gives the
+  // page back once more before it takes it away: the pages are the same for
+  // a moment in between, so that they stay the same is what is waited for.
+  let since = 0;
+  await until(async () => {
+    if (!(await sameContents(a, again)())) since = 0;
+    else if (since === 0) since = Date.now();
+    return since !== 0 && Date.now() - since > 2500;
+  }, "b to end with the same pages as a");
   assert.deepEqual(Object.keys(await contents(again.store)), ["Keep"]);
   // And a does not get the deleted pages back from b.
   await new Promise((resolve) => setTimeout(resolve, 500));

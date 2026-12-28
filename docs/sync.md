@@ -104,6 +104,9 @@ Adding a device (`pair.rs`):
   day written on two devices is one note holding both texts. Journal days cannot
   be shared with other people.
 - Folders made by hand are on the list too, so an empty one is on every device.
+- Which headings are folded in a page is on the list as well, not in the page:
+  your devices show a page folded the same way, and someone you share it with
+  folds it their own way. A heading is told by its level and its words.
 - Deleting a page leaves a deleted entry on the list, so a device that was away
   learns of it.
 

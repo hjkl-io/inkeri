@@ -163,6 +163,8 @@ export function renderPageTree(host: HTMLElement, options: PageTreeOptions): voi
       }
       if (!open) continue;
       const group = create("div", "tree-group");
+      // Where what is dropped in here goes; see `tree-drag.ts`.
+      group.dataset.folder = child.path;
       group.setAttribute("role", "group");
       group.setAttribute("aria-label", child.name);
       draw(child, group, level + 1);
@@ -178,6 +180,8 @@ export function renderPageTree(host: HTMLElement, options: PageTreeOptions): voi
       const row = create("button", "tree-row page-row");
       row.type = "button";
       row.style.setProperty("--level", String(level));
+      row.dataset.page = page.noteId;
+      row.dataset.in = folder.path;
       if (page.noteId === options.activePageId) row.setAttribute("aria-current", "page");
       row.append(
         create("span", "tree-chevron"),

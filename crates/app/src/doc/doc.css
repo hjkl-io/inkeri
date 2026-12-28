@@ -41,6 +41,7 @@
 /* Hints in empty lines. They take no room, so the caret stays in front. */
 .odoc.ProseMirror-focused .odoc-blank.odoc-here::before,
 .odoc .odoc-empty .odoc-h-text::before,
+.odoc .odoc-untitled .odoc-meta-text::before,
 .odoc .odoc-empty .odoc-li-text::before {
   content: "Write something…";
   float: left;
@@ -50,6 +51,7 @@
 }
 
 .odoc .odoc-empty .odoc-h-text::before { content: "Heading"; }
+.odoc .odoc-untitled .odoc-meta-text::before { content: "Untitled"; }
 .odoc .odoc-empty .odoc-li-text::before { content: "List item"; }
 
 /* Lines under a level 2+ heading line up with it (display only). */
@@ -705,6 +707,16 @@ html[data-show-metadata="false"] .odoc .odoc-raw[data-role="drawer"]:not(.odoc-h
 /* Fingers */
 
 @media (pointer: coarse) {
+  /* While text is selected, the handles of the selection are pulled over
+     the page, and what is under the finger says where the selection ends.
+     The arrows, boxes and chips are made large for a finger and are no
+     text: one of them under the finger stops the selection there, most on
+     a phone, where the arrow of a heading reaches under the line above.
+     So for that long they let the text under them answer. */
+  .odoc.has-range :is(.odoc-fold, .odoc-sched, .odoc-kw, .odoc-chip, .odoc-box, .odoc-li-marker, .odoc-copy, .odoc-ellipsis) {
+    pointer-events: none;
+  }
+
   .odoc .odoc-h { min-height: 36px; }
   .odoc .odoc-kw { padding: 9px; }
   .odoc .odoc-chip { padding: 10px; }

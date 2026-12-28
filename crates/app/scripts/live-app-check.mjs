@@ -122,7 +122,7 @@ try {
 
   // A makes a page and shares it.
   await a.click("#new-page");
-  await a.waitForFunction(() => document.querySelector("#canonical").value.includes("#+TITLE: Untitled"));
+  await a.waitForFunction(() => /^#\+TITLE: *$/m.test(document.querySelector("#canonical").value));
   await typeAtEnd(a, "* First heading");
   await waitSource(a, "* First heading");
   check("an ordinary page is not marked live", (await a.locator("#toggle-live").getAttribute("data-live")) === "off");
@@ -145,7 +145,7 @@ try {
   check("the joined page is marked live", true);
   check(
     "the joined page is in the page list",
-    (await b.locator("#pages-list").innerText()).includes("Untitled"),
+    (await b.locator("#pages-list").innerText()).includes("First heading"),
   );
 
   // Typing on each side appears on the other, formatted.

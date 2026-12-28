@@ -153,11 +153,16 @@ const DEVICE_ENTRY: &str = "device:";
 const PEER_ENTRY: &str = "peer:";
 const NAME_ENTRY: &str = "name:";
 const FOLDER_ENTRY: &str = "folder:";
+/// The headings a person has folded in a page, by the note's name.
+const FOLD_ENTRY: &str = "fold:";
 /// What the person calls themself.
 const PERSON_ENTRY: &str = "person";
 
 /// The longest path of a folder the list takes, in bytes.
 const FOLDER_MAX: usize = 1000;
+
+/// The most that is kept of the folded headings of one page, in bytes.
+const FOLDS_MAX: usize = 20_000;
 
 /// How long after an edit its changes are left with the always-on peers,
 /// so that a burst of typing is one record and not one per key.
@@ -679,6 +684,21 @@ impl Inner {
             .collect()
     }
 
+    /// The headings folded in each page that is on this device, by page.
+    fn folds(&self) -> serde_json::Map<String, Value> {
+        let Some((_, list)) = self.list() else {
+            return serde_json::Map::new();
+        };
+        list.entries()
+            .into_iter()
+            .filter_map(|(key, folded)| {
+                let page = self.page_of(key.strip_prefix(FOLD_ENTRY)?)?;
+                let folded: Vec<String> = serde_json::from_str(&folded).ok()?;
+                Some((page, json!(folded)))
+            })
+            .collect()
+    }
+
     /// Writes what this device is called onto the list.
     fn call_self(&self, name: &str) -> Result<(), PeerError> {
         if let Some((_, list)) = self.list() {
@@ -1035,6 +1055,7 @@ impl Inner {
             "peers_linked": lock(&self.keeping).values().filter(|linked| **linked).count(),
             "pages": pages,
             "folders": self.folders(),
+            "folds": self.folds(),
             "gone": space.gone,
             "sync": self.sync(),
         })
@@ -1893,6 +1914,33 @@ impl Hub {
                         .map_err(failure)?;
                 }
                 Ok(inner.summary())
+            }
+            "space-folds" => {
+                // Which headings are folded in a page, for this person's
+                // other devices. It is on the list and not in the note, as
+                // a note may be shared with people who fold it their way.
+                let (_, list) = inner
+                    .list()
+                    .ok_or_else(|| failure("this device is not paired"))?;
+                let page = text_field(request, "page")?;
+                let folded: Vec<String> = request
+                    .get("folded")
+                    .and_then(|value| serde_json::from_value(value.clone()).ok())
+                    .ok_or_else(|| failure("missing field: folded"))?;
+                let value = serde_json::to_string(&folded).map_err(failure)?;
+                if value.len() > FOLDS_MAX {
+                    return Err(failure("too many folded headings"));
+                }
+                let doc = inner
+                    .state()
+                    .pages
+                    .get(page)
+                    .filter(|binding| binding.personal)
+                    .map(|binding| binding.doc.clone())
+                    .ok_or_else(|| failure("that page is not on the list"))?;
+                list.put_entry(&format!("{FOLD_ENTRY}{doc}"), &value)
+                    .map_err(failure)?;
+                Ok(json!({ "ok": true }))
             }
             "space-forget" => {
                 // The app removed these pages; stop reporting them.
@@ -3084,6 +3132,59 @@ mod tests {
                 .await;
             assert_eq!(answer["ok"], false, "{bad:?}");
         }
+        a.shutdown().await;
+        b.shutdown().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn folded_headings_are_on_every_device_of_one_person() {
+        let a = Hub::start(scratch("a"), Reach::Direct).await.unwrap();
+        let b = Hub::start(scratch("b"), Reach::Direct).await.unwrap();
+        let fold = json!({ "op": "space-folds", "page": "a1", "folded": ["1 One"] });
+        assert_eq!(a.handle(&fold).await["ok"], false);
+        ask(&a, json!({ "op": "space-start" })).await;
+        // A page that is not on the list has nowhere to put them.
+        assert_eq!(a.handle(&fold).await["ok"], false);
+        ask(
+            &a,
+            json!({ "op": "space-add", "page": "a1", "kind": "page", "source": "* One\n" }),
+        )
+        .await;
+        ask(&a, fold).await;
+        assert_eq!(
+            ask(&a, json!({ "op": "space" })).await["folds"],
+            json!({ "a1": ["1 One"] })
+        );
+        pair(&a, &b).await;
+        let found = listed(&b, "page", 1).await;
+        // Told by page: nothing until the note has one here.
+        assert_eq!(ask(&b, json!({ "op": "space" })).await["folds"], json!({}));
+        ask(
+            &b,
+            json!({ "op": "space-adopt", "page": "b1", "doc": found[0] }),
+        )
+        .await;
+        let shows = async |hub: &Hub, expected: Value| {
+            for _ in 0..500 {
+                if ask(hub, json!({ "op": "space" })).await["folds"] == expected {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            panic!("the folds never were {expected}");
+        };
+        shows(&b, json!({ "b1": ["1 One"] })).await;
+        ask(
+            &b,
+            json!({ "op": "space-folds", "page": "b1", "folded": [] }),
+        )
+        .await;
+        shows(&a, json!({ "a1": [] })).await;
+        let long = vec!["x".repeat(1000); 30];
+        let answer = a
+            .handle(&json!({ "op": "space-folds", "page": "a1", "folded": long }))
+            .await;
+        assert_eq!(answer["ok"], false);
         a.shutdown().await;
         b.shutdown().await;
     }

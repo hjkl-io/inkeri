@@ -55,6 +55,21 @@ export const splitLine: Command = (state, dispatch) => {
   }
   const tr = state.tr.deleteSelection();
   const at = tr.mapping.map($from.pos);
+  if (name === "keyword" && node.attrs.key === "TITLE" && at === position + node.nodeSize - 1) {
+    // At the end of the title: on to the text, which is below the page's
+    // other settings lines. Those are out of sight, and a line between
+    // them would be one of them to no one.
+    let below = position + node.nodeSize;
+    let next = tr.doc.nodeAt(below);
+    while (next && (next.type.name === "keyword" || (next.type.name === "raw" && next.attrs.role === "drawer"))) {
+      below += next.nodeSize;
+      next = tr.doc.nodeAt(below);
+    }
+    tr.insert(below, schema.nodes.paragraph.create({ indent: "" }));
+    tr.setSelection(TextSelection.create(tr.doc, below + 1));
+    dispatch?.(tr.scrollIntoView());
+    return true;
+  }
   if (name !== "keyword" && at === position + 1) {
     // Before its text: the line stays what it is, with an empty one above.
     // An item gets an item there, as the list goes on; a heading a line of

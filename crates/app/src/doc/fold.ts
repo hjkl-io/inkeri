@@ -156,6 +156,63 @@ export function foldPlugin(): Plugin<FoldState> {
   });
 }
 
+/**
+ * A name for every heading that is the same on another device with the same
+ * text: its level, its words, and which one of those it is.
+ */
+function named(doc: PMNode): { position: number; name: string }[] {
+  const seen = new Map<string, number>();
+  const all: { position: number; name: string }[] = [];
+  doc.forEach((node, position) => {
+    if (!isHeading(node)) return;
+    const words = `${node.attrs.level as number} ${node.textContent.trim()}`;
+    const count = seen.get(words) ?? 0;
+    seen.set(words, count + 1);
+    all.push({ position, name: count === 0 ? words : `${words} #${count + 1}` });
+  });
+  return all;
+}
+
+/** The folded headings by name, to keep or to tell another device. */
+export function foldedHeadings(state: EditorState): string[] {
+  const folded = foldKey.getState(state)?.folded ?? [];
+  if (folded.length === 0) return [];
+  return named(state.doc)
+    .filter(({ position }) => folded.includes(position))
+    .map(({ name }) => name);
+}
+
+/**
+ * Folds the headings with these names and no others. While somebody is
+ * `writing` here, a heading the caret is under stays open; otherwise the
+ * caret goes onto the heading that hides it, as when it is folded by hand.
+ */
+export const foldHeadings = (names: string[], writing: boolean): Command => (state, dispatch) => {
+  if (!dispatch) return true;
+  const caret = caretOf(state);
+  const all = named(state.doc);
+  let parked: number | null = null;
+  const positions = all
+    .filter(({ name }) => names.includes(name))
+    .map(({ position }) => position)
+    .filter((position) => {
+      if (caret === null || caret <= position) return true;
+      const level = state.doc.nodeAt(position)!.attrs.level as number;
+      const next = all.find((other) => other.position > position && (state.doc.nodeAt(other.position)!.attrs.level as number) <= level);
+      if (caret >= (next?.position ?? state.doc.content.size)) return true;
+      // The outermost of them is the one that still shows.
+      if (!writing && parked === null) parked = position;
+      return !writing;
+    });
+  const tr = state.tr.setMeta(foldKey, { set: positions }).setMeta(FROM_OUTSIDE, true);
+  if (parked !== null) tr.setSelection(endOfTitle(tr.doc, parked));
+  dispatch(tr);
+  return true;
+};
+
+/** On a change to the folds that was not made here. */
+export const FROM_OUTSIDE = "foldsFromOutside";
+
 /** Whether the heading at `position` is folded. */
 export function isFolded(state: EditorState, position: number): boolean {
   return foldKey.getState(state)?.folded.includes(position) ?? false;

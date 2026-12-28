@@ -35,7 +35,7 @@ import {
   unwrapAtStart,
 } from "./commands";
 import type { LineKind, ListKind } from "./commands";
-import { cycleFolds, foldAll, foldPlugin, toggleFold, toggleFoldAt } from "./fold";
+import { cycleFolds, foldAll, foldedHeadings, foldHeadings, foldKey, foldPlugin, FROM_OUTSIDE, toggleFold, toggleFoldAt } from "./fold";
 import { docNodes } from "./schema";
 import type { DocActions } from "./schema";
 import { moveStamp } from "../dates";
@@ -94,6 +94,8 @@ export interface DocEditorOptions {
   onNewLinks?: (targets: string[]) => void;
   /** "Copy" on a source block. */
   onCopyBlock?: (text: string) => void;
+  /** Headings were folded or unfolded here; see `setFolds`. */
+  onFolds?: (headings: string[]) => void;
 }
 
 export type TextStyle = "bold" | "italic" | "strike" | "code";
@@ -115,6 +117,12 @@ export interface DocEditor {
   /** Opens the date picker for that heading; false if none. */
   scheduleHeading(): boolean;
   foldAll(fold: boolean): void;
+  /**
+   * Folds these headings and no others, as they were left or as another
+   * device has them. Each is named by its level, its words and which one of
+   * those it is.
+   */
+  setFolds(headings: string[]): void;
   /** Turns the line at the caret into something else, with its text. */
   setLine(kind: LineKind): void;
   /** The element of the line the caret is in. */
@@ -140,7 +148,8 @@ export interface DocEditor {
   moveLine(by: -1 | 1): boolean;
   /** Sets or clears one date on the planning line of a heading. */
   setPlanning(position: number, kind: PlanningKind, date: string | null): void;
-  focus(where?: "start" | "end"): void;
+  /** `title` is in the page's title when it has one, else as `start`. */
+  focus(where?: "start" | "end" | "title"): void;
   /** Where the selection starts and its caret is in `getText()`, in UTF-16 units. */
   selectionOffsets(): { anchor: number; head: number } | null;
   /** Draws other people's carets and selections, at offsets in `getText()`. */
@@ -366,7 +375,8 @@ export function createDocEditor(
     content: { type: "doc", content: parsed.nodes as never[] },
     editorProps: {
       attributes: (state) => ({
-        class: everythingSelected(state) ? "odoc is-all-selected" : "odoc",
+        // `has-range` is for a touch screen; see "Fingers" in `doc.css`.
+        class: `odoc${everythingSelected(state) ? " is-all-selected" : ""}${state.selection.empty ? "" : " has-range"}`,
         spellcheck: "true",
       }),
       handleScrollToSelection: scrollToCaret,
@@ -484,7 +494,19 @@ export function createDocEditor(
   let last = initial;
   let lastHeading: number | null | undefined;
   const links = new LinkWatch(editor.state.doc);
+  let lastFolds = foldKey.getState(editor.state);
+  let toldFolds = "";
   editor.on("transaction", ({ editor: current, transaction }) => {
+    const folds = foldKey.getState(current.state);
+    if (folds !== lastFolds) {
+      lastFolds = folds;
+      const headings = foldedHeadings(current.state);
+      const told = JSON.stringify(headings);
+      if (told !== toldFolds) {
+        toldFolds = told;
+        if (!transaction.getMeta(FROM_OUTSIDE)) options.onFolds?.(headings);
+      }
+    }
     const written = links.saw(transaction, current.state);
     if (written.length > 0) options.onNewLinks?.(written);
     const text = sourceOf(current.state);
@@ -527,12 +549,19 @@ export function createDocEditor(
       if (tr.docChanged) live.view.dispatch(tr);
     },
     focus: (where) => {
-      if (where === "start") {
+      if (where === "start" || where === "title") {
         // Past settings lines: they stay hidden until the caret goes there.
         let position: number | null = null;
         live.state.doc.forEach((node, offset) => {
-          if (position === null && node.isTextblock && !isMetadata(node)) position = offset + 1;
+          if (where === "title") {
+            if (node.type.name === "keyword" && node.attrs.key === "TITLE") position = offset + 1 + node.content.size;
+          } else if (position === null && node.isTextblock && !isMetadata(node)) position = offset + 1;
         });
+        if (position === null && where === "title") {
+          live.state.doc.forEach((node, offset) => {
+            if (position === null && node.isTextblock && !isMetadata(node)) position = offset + 1;
+          });
+        }
         live.commands.focus(position ?? "start");
         return;
       }
@@ -639,6 +668,9 @@ export function createDocEditor(
     scheduleHeading: scheduleAtCaret,
     foldAll: (fold) => {
       foldAll(fold)(live.state, live.view.dispatch);
+    },
+    setFolds: (headings) => {
+      foldHeadings(headings, live.view.hasFocus())(live.state, live.view.dispatch);
     },
     setLine: (kind) => {
       setLine(kind, fileKeywords().open[0] ?? null)(live.state, live.view.dispatch);

@@ -79,6 +79,8 @@ export interface SpaceHooks {
   folders(): string[];
   /** Folders were made or deleted on another device; these are left. */
   onFolders(paths: string[]): void;
+  /** The headings folded in each page, as the list has them. */
+  onFolds(folds: Record<string, string[]>): void;
   /** The text a journal day starts from, the same on every device. */
   journalSeed(date: string): string;
 }
@@ -403,6 +405,10 @@ export class SpaceSync {
         // Also when the hub went away halfway: what arrived is in the store.
         if (changed) this.hooks.onPagesChanged();
       }
+      // What is folded is told by page, so a note that got its page just
+      // now was not among them: the list is asked once more.
+      const now = changed ? await this.ask({ op: "space" }) : answer;
+      this.hooks.onFolds((now.folds as Record<string, string[]> | undefined) ?? {});
       if (waiting) this.reconcileSoon(RETRY_MS);
     });
   }
@@ -430,6 +436,14 @@ export class SpaceSync {
   setFolders(set: Record<string, boolean>): Promise<void> {
     if (!this.info.paired || Object.keys(set).length === 0) return Promise.resolve();
     return this.run(async () => this.agreeOnFolders(await this.ask({ op: "space-folders", set })));
+  }
+
+  /** Headings were folded or unfolded in a page here. */
+  setFolds(page: string, folded: string[]): Promise<void> {
+    if (!this.info.paired || !this.bound.has(page)) return Promise.resolve();
+    return this.run(async () => {
+      await this.ask({ op: "space-folds", page, folded });
+    });
   }
 
   /** Removes the pages whose notes were deleted on another device. */

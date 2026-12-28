@@ -209,7 +209,7 @@ class Device {
     await this.click("#new-page");
     await this.until("the new page is open", () =>
       document.querySelector("#pages-list [aria-current=page] .page-title")?.textContent.trim() === "Untitled" &&
-      document.querySelector("#editor .odoc").innerText.trim() === "Untitled");
+      document.querySelector("#editor .odoc .odoc-untitled") !== null);
     await this.setSource(`#+TITLE: ${title}\n\n${line}\n`);
     await this.shows(line);
     await this.lists(title);

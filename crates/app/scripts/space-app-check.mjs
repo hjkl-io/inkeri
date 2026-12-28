@@ -188,7 +188,7 @@ try {
   // Each also has an ordinary page from before.
   for (const [page, title] of [[a, "Garden"], [b, "Shed"]]) {
     await page.click("#new-page");
-    await page.waitForFunction(() => document.querySelector("#canonical").value.includes("#+TITLE: Untitled"));
+    await page.waitForFunction(() => /^#\+TITLE: *$/m.test(document.querySelector("#canonical").value));
     // A new page takes the cursor a frame later. Filling the panel before
     // that could have the text end up in the editor.
     await page.waitForFunction(() => document.activeElement?.closest(".odoc"));
@@ -259,16 +259,16 @@ try {
 
   // A page made on A appears on B without sharing it.
   await a.click("#new-page");
-  await a.waitForFunction(() => document.querySelector("#canonical").value.includes("#+TITLE: Untitled"));
+  await a.waitForFunction(() => /^#\+TITLE: *$/m.test(document.querySelector("#canonical").value));
   await typeAtEnd(a, "* Made on A");
   await waitSource(a, "* Made on A");
   await b.waitForFunction(
-    () => [...document.querySelectorAll("#pages-list .page-title")].some((node) => node.textContent.trim() === "Untitled"),
+    () => [...document.querySelectorAll("#pages-list .page-title")].some((node) => node.textContent.trim() === "Made on A"),
     null,
     { timeout: 15_000 },
   );
   check("a new page appears on the other device", true);
-  await b.locator("#pages-list .page-row", { hasText: "Untitled" }).first().click();
+  await b.locator("#pages-list .page-row", { hasText: "Made on A" }).first().click();
   await waitSource(b, "* Made on A", 15_000);
   check("the new page has its text there", true);
 
@@ -279,6 +279,27 @@ try {
   await waitSource(b, "- [ ] from A");
   await a.waitForTimeout(400);
   check("the page is edited live from both", (await sourceOf(a)) === (await sourceOf(b)), JSON.stringify(await sourceOf(b)));
+
+  // What is folded on one device is folded on the other.
+  const folded = (page) => page.locator(".odoc-h.is-folded").count();
+  // B was writing under that heading, and is asked to look elsewhere first:
+  // what somebody writes in is not folded away under them.
+  await b.locator("#breadcrumb").click();
+  await a.locator(".odoc-h", { hasText: "Made on A" }).locator(".odoc-fold").click();
+  check("a heading folds here", (await folded(a)) === 1);
+  await b.locator(".odoc-h.is-folded", { hasText: "Made on A" }).waitFor({ timeout: 15_000 });
+  check("and with that on the other device", true);
+  await b.locator(".odoc-h", { hasText: "Made on A" }).locator(".odoc-fold").click();
+  await a.locator(".odoc-h.is-folded").waitFor({ state: "detached", timeout: 15_000 });
+  check("unfolded there, it is unfolded here", (await folded(b)) === 0);
+  await a.locator(".odoc-h", { hasText: "Made on A" }).locator(".odoc-fold").click();
+  await b.locator(".odoc-h.is-folded").waitFor({ timeout: 15_000 });
+  await a.reload();
+  await a.locator("#pages-list .page-row", { hasText: "Made on A" }).click();
+  await a.locator(".odoc-h.is-folded", { hasText: "Made on A" }).waitFor({ timeout: 15_000 });
+  check("a page opens folded as it was left", true);
+  await a.locator(".odoc-h", { hasText: "Made on A" }).locator(".odoc-fold").click();
+  await b.locator(".odoc-h.is-folded").waitFor({ state: "detached", timeout: 15_000 });
 
   // The button says how syncing goes, and can stop it.
   await syncSays(a, "Synced");
@@ -328,7 +349,7 @@ try {
 
   // Renaming travels: the title is part of the text.
   const untitledOnA = await sourceOf(a);
-  await a.locator("#canonical").fill(untitledOnA.replace("#+TITLE: Untitled", "#+TITLE: Shopping"));
+  await a.locator("#canonical").fill(untitledOnA.replace(/^#\+TITLE:.*$/m, "#+TITLE: Shopping"));
   await b.waitForFunction(
     () => [...document.querySelectorAll("#pages-list .page-title")].some((node) => node.textContent.trim() === "Shopping"),
     null,

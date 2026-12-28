@@ -63,6 +63,10 @@ function build(doc: PMNode): DecorationSet {
         Decoration.node(offset, offset + node.nodeSize, { class: EMPTY[node.type.name] }),
       );
     }
+    // A title that is still to be written says so, as a heading does.
+    if (node.type.name === "keyword" && node.attrs.key === "TITLE" && node.textContent.trim() === "") {
+      decorations.push(Decoration.node(offset, offset + node.nodeSize, { class: "odoc-untitled" }));
+    }
     if (node.type.name !== "heading") {
       // Body lines are indented to line up with their heading. This is
       // display only, like org-indent-mode: the file gets no extra spaces.

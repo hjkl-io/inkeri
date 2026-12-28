@@ -35,8 +35,10 @@ import { renderFileMap, setActiveHeadingRow } from "./ui/file-map";
 import { fillIcons, type IconName } from "./ui/icons";
 import { openMenu } from "./ui/menu";
 import { loadNetwork, renderNetwork } from "./ui/network";
+import { foldsOf, keepFolds } from "./fold-store";
 import { allFolders, changedFolders, folderPath, isWithin, joinPath, movedPath, nameOf, nameProblem, parentOf } from "./folders";
 import { renderPageTree, type Naming } from "./ui/page-tree";
+import { attachTreeDrag } from "./ui/tree-drag";
 import { openPalette, type PaletteCommand } from "./ui/palette";
 import { promptDialog } from "./ui/prompt";
 import { attachSelectionBar, type SelectionAction } from "./ui/selection-bar";
@@ -194,6 +196,9 @@ const smallest = { window: Infinity, seen: Infinity };
 /** What the phone showed last, and that it is there already, without a move. */
 let shownScreen = "";
 let arrived = false;
+/** How many times what is folded in a page is being told to the list. */
+const foldsLeaving = new Map<string, number>();
+
 /** A folder in the page list that is being given a name. */
 let naming: Naming | null = null;
 let settings: SettingsController;
@@ -653,12 +658,14 @@ async function createPage(title = ""): Promise<void> {
   try {
     const folder = newPageFolder();
     const doc = await pagesClient.createPage(
-      setPageFolder(`#+TITLE: ${title.trim() || "Untitled"}\n\n`, folder),
+      // Without a name yet the title is empty and says "Untitled" itself,
+      // so that the name is typed and nothing has to be taken away first.
+      setPageFolder(`#+TITLE: ${title.trim()}\n\n`, folder),
     );
     await refreshPages();
     await openPage(doc.noteId);
     await refreshPages();
-    focusEditor("start");
+    focusEditor(title.trim() ? "start" : "title");
   } catch (error) {
     showToast(`Page could not be created: ${message(error)}`, { kind: "error" });
   }
@@ -778,6 +785,36 @@ async function movePage(noteId: string): Promise<void> {
   } catch (error) {
     showToast(`Page could not be moved: ${message(error)}`, { kind: "error" });
   }
+}
+
+/** Shows `folder` and all it is in as open. */
+function openFolders(folder: string): void {
+  const paths: string[] = [];
+  for (let path = folder; path; path = parentOf(path)) paths.push(path);
+  ui.openFolders = [...new Set([...ui.openFolders, ...paths])];
+  void persistUi();
+}
+
+/** A page was dragged into a folder, or out of all of them. */
+async function dropPage(noteId: string, folder: string): Promise<void> {
+  try {
+    if (!(await putInFolder(noteId, folder))) return;
+    openFolders(folder);
+    await refreshPages();
+  } catch (error) {
+    showToast(`Page could not be moved: ${message(error)}`, { kind: "error" });
+  }
+}
+
+/** A folder was dragged into another, or out of all of them. */
+async function dropFolder(path: string, into: string): Promise<void> {
+  const problem = nameProblem(nameOf(path), into, folders());
+  if (problem) {
+    showToast(`Folder could not be moved: ${problem}`, { kind: "error" });
+    return;
+  }
+  openFolders(into);
+  await changeFolder(path, joinPath(into, nameOf(path)));
 }
 
 /** Writes the folder into the page. False when the page could not be saved. */
@@ -1070,7 +1107,7 @@ function scheduleAutosave(): void {
   }, 450);
 }
 
-function focusEditor(where?: "start"): void {
+function focusEditor(where?: "start" | "title"): void {
   pageEditor?.focus(where);
 }
 
@@ -1111,7 +1148,14 @@ function mountPageEditor(): void {
     onOpenLink: (target) => void openLink(target),
     onNewLinks: (targets) => void makeLinkedPages(targets),
     onCopyBlock: (text) => void copyText(text, "Code copied."),
+    onFolds: (headings) => {
+      const page = activePageId;
+      if (!page || !keepFolds(page, headings) || !space) return;
+      foldsLeaving.set(page, (foldsLeaving.get(page) ?? 0) + 1);
+      void space.setFolds(page, headings).finally(() => foldsLeaving.set(page, (foldsLeaving.get(page) ?? 1) - 1));
+    },
   });
+  if (activePageId) pageEditor.setFolds(foldsOf(activePageId));
   const slash = attachSlashMenu(pageEditor.editor, slashItems(pageEditor));
   const links = attachLinkMenu(
     pageEditor.editor,
@@ -1228,6 +1272,14 @@ function useLiveLink(link: LiveLink): void {
       ui.folders = paths;
       void persistUi();
       renderPages();
+    },
+    onFolds: (folds) => {
+      for (const [page, headings] of Object.entries(folds)) {
+        // What was folded here is still on its way to the list: this is
+        // from before, and the list is asked again once it is there.
+        if ((foldsLeaving.get(page) ?? 0) > 0) continue;
+        if (keepFolds(page, headings) && page === activePageId) pageEditor?.setFolds(headings);
+      }
     },
   });
   activePages = space.wrap();
@@ -2768,6 +2820,10 @@ function bindShell(): void {
 
   // WebKit on iOS only marks what is touched as `:active` when someone listens.
   if (isIos) followWheel();
+  attachTreeDrag(pagesList, {
+    onMovePage: (noteId, folder) => void dropPage(noteId, folder),
+    onMoveFolder: (path, into) => void dropFolder(path, into),
+  });
   attachSwipes({
     back: () => {
       if (!isPhone() || dialogOpen() || !centre) return null;

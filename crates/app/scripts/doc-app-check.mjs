@@ -171,7 +171,7 @@ try {
   await tablet.goto(`${base}/index.html`);
   await tablet.waitForSelector("#editor .odoc");
   await tablet.click("#new-page");
-  await tablet.waitForFunction(() => document.querySelector(".odoc").innerText.includes("Untitled"));
+  await tablet.waitForFunction(() => document.querySelector(".odoc .odoc-untitled") !== null);
   await tablet.click("#below-page");
   const lines = () => tablet.evaluate(() => ({
     texts: [...document.querySelectorAll(".odoc-h, .odoc-li")].map((line) => line.querySelectorAll(".odoc-h-text, .odoc-li-text").length),

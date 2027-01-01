@@ -1,44 +1,117 @@
-<h1>
+<h1 align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/inkeri-wordmark-dark.svg">
-    <img src="docs/brand/inkeri-wordmark.svg" alt="Inkeri" height="56">
+    <img src="docs/brand/inkeri-wordmark.svg" alt="Inkeri" height="64">
   </picture>
 </h1>
 
-Inkeri is a notes app for [org-mode](https://orgmode.org) files. You edit
-formatted text; underneath, every note is one plain org file you can view at any
-time. Notes sync directly between your devices, with no account and no central
-server, and you can edit a page together with someone else.
+<p align="center">
+  A notes app for <a href="https://orgmode.org">org-mode</a> files, on Mac, iPad and iPhone.<br>
+  You edit formatted text, and each note is kept as one plain org file.
+</p>
 
-> **Status: experimental.** There is no release yet, formats may change, and the
-> encryption has not been independently reviewed. Keep a copy of anything you
-> care about. See [SECURITY.md](SECURITY.md).
+<p align="center">
+  <a href="https://hjkl.io/inkeri">Website</a> ·
+  <a href="#getting-the-app">Get the app</a> ·
+  <a href="#host-an-always-on-peer">Host an always-on peer</a> ·
+  <a href="docs/sync.md">How sync works</a>
+</p>
 
-## What works
+<p align="center">
+  <a href="https://github.com/hjkl-io/inkeri/actions/workflows/ci.yml"><img src="https://github.com/hjkl-io/inkeri/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  &nbsp;
+  <a href="LICENSE">MIT licence</a>
+</p>
 
-- **Editor:** a whole org file as one flowing page, with headings, TODO states,
-  dates, folding and code blocks. Text you don't touch is never rewritten, and
-  anything the editor doesn't know stays as you wrote it. The **Source** panel
-  shows and edits the file itself.
-- **Pages:** a journal page per day, ordinary pages in folders, search, links
-  between pages, an agenda of dated headings, and import and export of all pages
-  as a zip of `.org` files.
-- **Sync between your devices:** scan a code once and every page follows.
-  Edits made at the same time, or while offline, merge.
-- **Shared pages:** give someone a code and edit a page together, live. You see
-  who else is on the page and where they are typing.
-- **Always-on peer:** a small service you can host so that devices sync even
-  when they are never online together. It cannot read your notes.
+<p align="center">
+  <img src="docs/images/source.webp" width="820" alt="A note in Inkeri with headings, checkboxes and due dates, next to a panel showing its org source.">
+</p>
 
-Known gaps:
+<p align="center">
+  <img src="docs/images/shared.webp" width="400" alt="A shared page, with a cursor labelled Jonas at the end of a line.">
+  &nbsp;
+  <img src="docs/images/agenda.webp" width="400" alt="The agenda on an iPhone, with one overdue task and the first of the next 7 days.">
+</p>
 
+Org-mode is a fine way to keep notes, tasks and code in plain text, and it has
+mostly lived inside Emacs. Inkeri gives the same files an editor that shows
+them formatted, on the devices you carry. The file underneath stays an org file
+that Emacs, or anything else, can open. Here is what you get:
+
+- **Formatted text over a plain file.** A whole org file is one page you can
+  scroll, with headings, TODO states, dates, folding and code blocks. Text you
+  don't touch is never rewritten, and anything the editor doesn't know stays as
+  you wrote it. The **Source** panel shows the file itself, and you can edit it
+  there.
+- **No account and no server.** Notes sync directly between your devices, and
+  everything between them is encrypted. Scan a QR code once and every page,
+  journal day and folder follows. Edits made at the same time, or while
+  offline, merge.
+- **Pages you can share.** Give someone a code and you both edit the page. You
+  see who is there and where they are typing.
+- **A peer that stays on, if you want one.** Devices sync only while they are
+  online together. A small service you can [host yourself](#host-an-always-on-peer)
+  covers the gaps, and it cannot read your notes.
+- **A journal, folders and an agenda.** There is a journal page for each day
+  and ordinary pages in folders. You can search, link pages to each other, and
+  see dated headings from every page in one agenda.
+- **Your notes can leave.** Import and export everything as a zip of `.org`
+  files.
+
+> **Inkeri is experimental.** Formats may change, and the encryption has not
+> been independently reviewed. Keep a copy of anything you care about. See
+> [SECURITY.md](SECURITY.md).
+
+## Getting the app
+
+Inkeri is in testing, and you are welcome to try it. The builds go out through
+TestFlight for Mac, iPad and iPhone. To join, write to me at
+[rezmuh@hjkl.io](mailto:rezmuh@hjkl.io) with the email of your Apple Account,
+so I can invite you.
+
+You can also [build it from source](#build-it-from-source), as a desktop app
+for Mac or Linux or in a browser.
+
+## A closer look
+
+**Editor.** Move a heading or a list item with Alt+Up and Alt+Down, or drag it
+by the grip on its left. Headings you fold stay folded, on every device of
+yours. Scheduling and deadlines go on headings, as they do in Emacs.
+
+**Your devices.** One device shows a QR code and the other scans it. Both show
+the same six digits, and you confirm on the first. Devices on the same network
+find each other without the internet.
+
+**Shared pages.** The **Live** button in a page's header gives you a code for
+that page alone. Live editing is new and still being worked on. A journal day
+can't be shared, but you can copy one to an ordinary page.
+
+**Themes.** There are nine: Inkeri's own light and dark, three from Rosé Pine
+and four from Catppuccin. Inkeri can also follow your device's setting.
+
+<p align="center">
+  <img src="docs/images/theme-light.webp" width="270" alt="A note with the Light theme.">
+  &nbsp;
+  <img src="docs/images/theme-dawn.webp" width="270" alt="A note with the Rosé Pine Dawn theme.">
+  &nbsp;
+  <img src="docs/images/theme-mocha.webp" width="270" alt="A note with the Catppuccin Mocha theme.">
+</p>
+
+### Before you use it
+
+- **Share codes can't be taken back.** Anyone with the code to a page can read
+  and edit it.
+- **A paired device stays paired.** There is no button to remove a device, and
+  no way to cut off its access.
 - **An unpaired browser copy keeps only the last page you had open** when it is
   reloaded. Once paired, all pages are kept by the local sync service.
-- There are no public downloads yet: the Mac and iPad apps are tested through
-  TestFlight. There is no button to remove a device, and no way to revoke a
-  removed device's access.
 
-## Try it
+### Coming
+
+A window for managing who a page is shared with, org tables in the editor, more
+options in search and settings, and an assistant inside the app.
+
+## Build it from source
 
 You need the tools listed under [Development](#development). From a checkout:
 
@@ -64,7 +137,7 @@ browser profile with its own service:
 `cargo run -p inkeri-p2p -- serve --port 4456 --data /tmp/inkeri-second`, opened
 at `http://127.0.0.1:1420/?live=4456`.
 
-## Sync
+## How sync works
 
 Devices talk to each other directly using [iroh](https://iroh.computer) and
 merge edits with [Automerge](https://automerge.org).
@@ -116,7 +189,7 @@ anyone with a share code can read and edit that page. A pairing code gives
 nothing until you confirm the device that used it; a device you let in gets
 everything. A removed device keeps the secret it already has.
 
-## Repository layout
+## Layout
 
 ```
 crates/core      org parser, editor document and agenda
